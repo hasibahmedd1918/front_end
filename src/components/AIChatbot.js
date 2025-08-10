@@ -1,17 +1,20 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { FaComments, FaTimes, FaRedo, FaCog, FaPaperPlane, FaRobot, FaUser, FaSearch, FaShoppingCart, FaHeart } from 'react-icons/fa';
+import { MdClose, MdRefresh, MdSettings, MdSend, MdSmartToy, MdPerson, MdSearch, MdShoppingCart, MdFavorite } from 'react-icons/md';
+import { BsChatDots, BsX, BsArrowClockwise, BsGear, BsSend, BsRobot, BsPerson, BsSearch, BsCart3, BsHeart } from 'react-icons/bs';
+import { HiOutlineChat, HiOutlineX, HiOutlineRefresh, HiOutlineCog, HiOutlinePaperAirplane, HiOutlineUser, HiOutlineSearch, HiOutlineShoppingCart, HiOutlineHeart } from 'react-icons/hi';
+import { IoChatbubbleOutline, IoCloseOutline, IoRefreshOutline, IoSettingsOutline, IoPaperPlaneOutline, IoPersonOutline, IoSearchOutline, IoCartOutline, IoHeartOutline } from 'react-icons/io5';
 import './AIChatbot.css';
 
-const AIChatbot = ({ isOpen, onClose }) => {
-  const [messages, setMessages] = useState([
-    {
-      id: 1,
-      type: 'ai',
-      content: "Hi! I'm your AI fashion assistant. I can help you find the perfect outfit, suggest styles, answer questions about our products, and provide personalized recommendations. What can I help you with today?",
-      timestamp: new Date()
-    }
-  ]);
-  const [inputValue, setInputValue] = useState('');
+const AIChatbot = ({ onClose }) => {
+  const [messages, setMessages] = useState([]);
+  const [inputMessage, setInputMessage] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [hasStartedChat, setHasStartedChat] = useState(false);
+  const [apiKey, setApiKey] = useState('');
+  const [selectedModel, setSelectedModel] = useState('deepseek-chat');
+  const [showApiConfig, setShowApiConfig] = useState(false);
+  const [usedSuggestions, setUsedSuggestions] = useState(new Set());
   const messagesEndRef = useRef(null);
 
   const scrollToBottom = () => {
@@ -22,75 +25,191 @@ const AIChatbot = ({ isOpen, onClose }) => {
     scrollToBottom();
   }, [messages]);
 
-  // Mock AI responses based on user input
-  const getAIResponse = (userMessage) => {
-    const lowerMessage = userMessage.toLowerCase();
-    
-    // Fashion recommendations
-    if (lowerMessage.includes('outfit') || lowerMessage.includes('style') || lowerMessage.includes('wear')) {
-      return "I'd love to help you find the perfect outfit! What's the occasion? Are you looking for something casual, formal, or for a special event? Also, what's your preferred style - classic, trendy, or minimalist?";
+  // Call AI Chat API
+  const callAIChatAPI = async (userMessage, context) => {
+    try {
+      const token = localStorage.getItem('token');
+      const headers = {
+        'Content-Type': 'application/json'
+      };
+
+      // Add authorization header if token exists
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const requestBody = {
+        message: userMessage,
+        context: {
+          previousMessages: messages.slice(-5).map(msg => ({
+            role: msg.type === 'user' ? 'user' : 'assistant',
+            content: msg.content
+          })),
+          userPreferences: {
+            language: "en",
+            size: "M",
+            style: ["casual", "traditional"]
+          },
+          sessionId: `session_${Date.now()}`
+        }
+      };
+
+      const response = await fetch(`${process.env.REACT_APP_API_URL}/ai/chat`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(requestBody)
+      });
+
+      if (!response.ok) {
+        throw new Error(`AI Chat API error: ${response.status}`);
+      }
+
+      const data = await response.json();
+      
+      if (data.success) {
+        return {
+          response: data.data.response,
+          suggestions: data.data.suggestions || [],
+          products: data.data.products || [],
+          searchQuery: data.data.searchQuery,
+          timestamp: data.data.timestamp
+        };
+      } else {
+        throw new Error(data.message || 'AI Chat API returned an error');
+      }
+    } catch (error) {
+      console.error('AI Chat API error:', error);
+      throw error;
     }
-    
-    // Product questions
-    if (lowerMessage.includes('product') || lowerMessage.includes('item') || lowerMessage.includes('available')) {
-      return "We have a great selection of AI-curated fashion items! Our collection includes smart-fit clothing, AI-recommended styles, and trend-predicted pieces. Would you like me to show you our latest arrivals or help you find something specific?";
-    }
-    
-    // Size and fit
-    if (lowerMessage.includes('size') || lowerMessage.includes('fit') || lowerMessage.includes('measurement')) {
-      return "Our AI-powered size prediction technology ensures the perfect fit! We use advanced algorithms to recommend your ideal size based on your preferences and similar customers' feedback. Would you like to try our virtual fit assistant?";
-    }
-    
-    // Pricing
-    if (lowerMessage.includes('price') || lowerMessage.includes('cost') || lowerMessage.includes('expensive')) {
-      return "We offer competitive pricing with regular sales and discounts! Our AI-recommended items range from $29.99 to $149.99. Plus, we have a loyalty program that gives you exclusive deals. Would you like to see our current promotions?";
-    }
-    
-    // Shipping
-    if (lowerMessage.includes('shipping') || lowerMessage.includes('delivery') || lowerMessage.includes('arrive')) {
-      return "We offer fast, reliable shipping! Standard delivery takes 3-5 business days, and express shipping (1-2 days) is available. Free shipping on orders over $50. All orders come with tracking and easy returns.";
-    }
-    
-    // Returns
-    if (lowerMessage.includes('return') || lowerMessage.includes('refund') || lowerMessage.includes('exchange')) {
-      return "We have a hassle-free 30-day return policy! You can return items in original condition for a full refund or exchange. Our AI can also help you find the right size or style if something doesn't work out.";
-    }
-    
-    // General help
-    if (lowerMessage.includes('help') || lowerMessage.includes('support')) {
-      return "I'm here to help! I can assist with product recommendations, size guidance, styling tips, order tracking, and more. Just let me know what you need, or you can also contact our customer support team for immediate assistance.";
-    }
-    
-    // Default response
-    return "That's interesting! I'm here to help you with fashion advice, product recommendations, sizing questions, and anything else related to your shopping experience. What would you like to know more about?";
   };
 
-  const handleSendMessage = async () => {
-    if (!inputValue.trim()) return;
+  // Get fallback response when API is not available
+  const getFallbackResponse = (userMessage) => {
+    const responses = [
+      "I'd be happy to help you find the perfect fashion items! What are you looking for today?",
+      "Great question! I can help you discover trending styles, find specific products, or get personalized recommendations.",
+      "I'm here to assist with your fashion needs. Are you looking for traditional wear, casual clothing, or something specific?",
+      "Let me help you explore our collection. What type of clothing or accessories are you interested in?",
+      "I can provide style recommendations, help you find products, or answer questions about our fashion items."
+    ];
+    
+    const randomResponse = responses[Math.floor(Math.random() * responses.length)];
+    
+    return {
+      response: randomResponse,
+      suggestions: [
+        "Show me traditional wear",
+        "Find casual clothing",
+        "What's trending now?",
+        "Help me with styling"
+      ],
+      products: [],
+      searchQuery: null,
+      timestamp: new Date().toISOString()
+    };
+  };
 
-    const userMessage = {
+  const handleSendMessage = async (message = null) => {
+    const userMessage = message || inputMessage.trim();
+    if (!userMessage) return;
+
+    // Set hasStartedChat to true on first message
+    if (!hasStartedChat) {
+      setHasStartedChat(true);
+    }
+
+    // Add user message
+    const userMsg = {
       id: Date.now(),
       type: 'user',
-      content: inputValue,
+      content: userMessage,
       timestamp: new Date()
     };
+    setMessages(prev => [...prev, userMsg]);
+    setInputMessage('');
 
-    setMessages(prev => [...prev, userMessage]);
-    setInputValue('');
+    // Show typing indicator
     setIsTyping(true);
 
-    // Simulate AI thinking time
-    setTimeout(() => {
-      const aiResponse = {
+    try {
+      // Try to call the AI API first
+      const context = {
+        preferences: { style: 'modern', budget: 'medium' },
+        sessionId: 'session-' + Date.now(),
+        recentSearches: ['saree', 'kurta', 'dress'],
+        cartItems: [],
+        browsingHistory: []
+      };
+
+      let aiResponse;
+      try {
+        aiResponse = await callAIChatAPI(userMessage, context);
+      } catch (error) {
+        console.log('Using fallback response due to API error:', error);
+        aiResponse = getFallbackResponse(userMessage);
+      }
+
+      // Add AI response
+      const aiMsg = {
         id: Date.now() + 1,
         type: 'ai',
-        content: getAIResponse(inputValue),
+        content: aiResponse.response,
+        suggestions: aiResponse.suggestions,
+        products: aiResponse.products,
         timestamp: new Date()
       };
-      
-      setMessages(prev => [...prev, aiResponse]);
+      setMessages(prev => [...prev, aiMsg]);
+
+      // Update used suggestions
+      setUsedSuggestions(prev => new Set([...prev, ...aiResponse.suggestions]));
+
+    } catch (error) {
+      console.error('Error processing message:', error);
+      const errorMsg = {
+        id: Date.now() + 1,
+        type: 'ai',
+        content: "I'm sorry, I'm having trouble processing your request right now. Please try again in a moment.",
+        timestamp: new Date()
+      };
+      setMessages(prev => [...prev, errorMsg]);
+    } finally {
       setIsTyping(false);
-    }, 1000 + Math.random() * 2000); // Random delay between 1-3 seconds
+    }
+  };
+
+  const handleSuggestionClick = (suggestion) => {
+    handleSendMessage(suggestion);
+  };
+
+  const getContextualSuggestions = () => {
+    const allSuggestions = [
+      "Show me traditional wear",
+      "Find casual clothing", 
+      "What's trending now?",
+      "Help me with styling",
+      "Show me sarees under 3000 tk",
+      "Find wedding attire",
+      "Show me men's clothing",
+      "What are the latest arrivals?",
+      "Help me choose colors",
+      "Show me accessories"
+    ];
+
+    const availableSuggestions = allSuggestions.filter(suggestion => 
+      !usedSuggestions.has(suggestion)
+    );
+
+    // If all suggestions are used, reset
+    if (availableSuggestions.length === 0) {
+      setUsedSuggestions(new Set());
+      return allSuggestions.slice(0, 4);
+    }
+
+    return availableSuggestions.slice(0, 4);
+  };
+
+  const toggleApiConfig = () => {
+    setShowApiConfig(!showApiConfig);
   };
 
   const handleKeyPress = (e) => {
@@ -100,56 +219,198 @@ const AIChatbot = ({ isOpen, onClose }) => {
     }
   };
 
-  const quickReplies = [
-    "Show me new arrivals",
-    "Help me find an outfit",
-    "What's my size?",
-    "Track my order",
-    "Return policy"
-  ];
-
-  const handleQuickReply = (reply) => {
-    setInputValue(reply);
-    setTimeout(() => handleSendMessage(), 100);
-  };
-
-  if (!isOpen) return null;
-
   return (
     <div className="chatbot-overlay" onClick={onClose}>
       <div className="chatbot-modal" onClick={(e) => e.stopPropagation()}>
+        {/* Header */}
         <div className="chatbot-header">
           <div className="chatbot-title">
             <div className="ai-avatar">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M9 12l2 2 4-4"/>
-                <path d="M21 12c-1 0-2.4-.4-3.5-1.5S16 8 16 7s.4-2.4 1.5-3.5S20 2 21 2s2.4.4 3.5 1.5S26 6 26 7s-.4 2.4-1.5 3.5S22 12 21 12z"/>
-              </svg>
+              <FaRobot />
             </div>
             <div>
               <h3>AI Fashion Assistant</h3>
               <span className="status">Online</span>
             </div>
           </div>
-          <button className="close-btn" onClick={onClose}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M18 6L6 18M6 6l12 12"/>
-            </svg>
+          <div className="header-actions">
+
+
+            <button className="close-btn" onClick={onClose} title="Close">
+              <FaTimes />
           </button>
+          </div>
         </div>
 
+        {/* API Configuration Panel */}
+        {showApiConfig && (
+          <div className="api-config-panel">
+            <div className="api-input-group">
+              <label htmlFor="api-key">API Key (Optional)</label>
+              <input
+                id="api-key"
+                type="password"
+                className="api-key-input"
+                placeholder="Enter your API key..."
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+              />
+            </div>
+            <div className="api-input-group">
+              <label htmlFor="model-select">Model</label>
+              <select
+                id="model-select"
+                className="model-select"
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+              >
+                <option value="deepseek-chat">DeepSeek Chat</option>
+                <option value="gemini-pro">Gemini Pro</option>
+                <option value="gpt-4">GPT-4</option>
+              </select>
+            </div>
+            <div className="api-info">
+              <p><strong>API Configuration:</strong></p>
+              <ul>
+                <li>Leave API key empty to use demo mode</li>
+                <li>Get your API key from <a href="https://platform.deepseek.com" target="_blank" rel="noopener noreferrer">DeepSeek Platform</a></li>
+                <li>Your API key is stored locally and never shared</li>
+              </ul>
+            </div>
+          </div>
+        )}
+
+        {/* Chat Content */}
+        <div className="chatbot-content">
+          {!hasStartedChat ? (
+            /* Welcome Section */
+            <div className="welcome-section">
+              <div className="welcome-icon">
+                <FaRobot />
+              </div>
+              <h2 className="welcome-title">Welcome to AI Fashion Assistant!</h2>
+              <p className="welcome-subtitle">
+                I'm here to help you discover the perfect fashion items, get style recommendations, 
+                and find exactly what you're looking for.
+              </p>
+              
+              <div className="quick-questions-section">
+                <h3 className="quick-questions-title">Quick Questions</h3>
+                <div className="quick-questions-grid">
+                  <button 
+                    className="quick-question-btn"
+                    onClick={() => handleSendMessage("Show me traditional wear")}
+                  >
+                    Show me traditional wear
+                  </button>
+                  <button 
+                    className="quick-question-btn"
+                    onClick={() => handleSendMessage("What's trending now?")}
+                  >
+                    What's trending now?
+                  </button>
+                  <button 
+                    className="quick-question-btn"
+                    onClick={() => handleSendMessage("Help me with styling")}
+                  >
+                    Help me with styling
+                  </button>
+                  <button 
+                    className="quick-question-btn"
+                    onClick={() => handleSendMessage("Find casual clothing")}
+                  >
+                    Find casual clothing
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            /* Chat Messages */
         <div className="chatbot-messages">
           {messages.map((message) => (
             <div key={message.id} className={`message ${message.type}`}>
               <div className="message-content">
-                {message.content}
+                    {message.type === 'user' ? (
+                      <div className="user-message">
+                        <FaUser className="user-icon" />
+                        <span>{message.content}</span>
+                      </div>
+                    ) : (
+                      <div className="ai-message">
+                        <FaRobot className="ai-icon" />
+                        <div className="ai-response">
+                          <span className="response-text">{message.content}</span>
+                          
+                          {/* Product Recommendations */}
+                          {message.products && message.products.length > 0 && (
+                            <div className="product-recommendations">
+                              <h4>🎯 Recommended for you</h4>
+                              <div className="product-list">
+                                {message.products.map((product, index) => (
+                                  <div key={index} className="product-item">
+                                    <div className="product-image">
+                                      <img 
+                                        src={product.images?.[0]?.url || product.images?.[0] || '/placeholder-product.jpg'} 
+                                        alt={product.name}
+                                        className="product-thumbnail"
+                                      />
+                                      {product.discount && (
+                                        <div className="product-badge">-{product.discount}%</div>
+                                      )}
+                                    </div>
+                                    <div className="product-details">
+                                      <div className="product-name">{product.name}</div>
+                                      <div className="product-brand">{product.brand}</div>
+                                      <div className="product-price">
+                                        <span className="current-price">৳{product.price}</span>
+                                        {product.originalPrice && product.originalPrice > product.price && (
+                                          <span className="original-price">৳{product.originalPrice}</span>
+                                        )}
+                                      </div>
+                                      {product.ratings && (
+                                        <div className="product-rating">
+                                          <span className="stars">
+                                            {[...Array(5)].map((_, i) => (
+                                              <span key={i} className={`star ${i < Math.floor(product.ratings.average) ? 'filled' : ''}`}>
+                                                ★
+                                              </span>
+                                            ))}
+                                          </span>
+                                          <span className="rating-count">({product.ratings.count})</span>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
               </div>
               <div className="message-time">
                 {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </div>
+                  
+                  {/* Message Suggestions */}
+                  {message.type === 'ai' && message.suggestions && message.suggestions.length > 0 && (
+                    <div className="message-suggestions">
+                      {message.suggestions.map((suggestion, index) => (
+                        <button
+                          key={index}
+                          className="suggestion-btn"
+                          onClick={() => handleSuggestionClick(suggestion)}
+                        >
+                          {suggestion}
+                        </button>
+                      ))}
+                    </div>
+                  )}
             </div>
           ))}
           
+              {/* Typing Indicator */}
           {isTyping && (
             <div className="message ai typing">
               <div className="message-content">
@@ -158,45 +419,33 @@ const AIChatbot = ({ isOpen, onClose }) => {
                   <span></span>
                   <span></span>
                 </div>
+                    <span className="typing-text">AI is typing...</span>
               </div>
             </div>
           )}
           
           <div ref={messagesEndRef} />
-        </div>
-
-        <div className="chatbot-input">
-          {messages.length === 1 && (
-            <div className="quick-replies">
-              {quickReplies.map((reply, index) => (
-                <button
-                  key={index}
-                  className="quick-reply-btn"
-                  onClick={() => handleQuickReply(reply)}
-                >
-                  {reply}
-                </button>
-              ))}
             </div>
           )}
-          
+        </div>
+
+        {/* Input Section */}
+        <div className="chatbot-input">
           <div className="input-container">
-            <textarea
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyPress={handleKeyPress}
-              placeholder="Type your message..."
-              rows="1"
+            <input
+              type="text"
               className="message-input"
+              placeholder="Type your message..."
+              value={inputMessage}
+              onChange={(e) => setInputMessage(e.target.value)}
+              onKeyPress={handleKeyPress}
             />
             <button 
               className="send-btn"
-              onClick={handleSendMessage}
-              disabled={!inputValue.trim()}
+              onClick={() => handleSendMessage()}
+              disabled={!inputMessage.trim() || isTyping}
             >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>
-              </svg>
+              <FaPaperPlane />
             </button>
           </div>
         </div>

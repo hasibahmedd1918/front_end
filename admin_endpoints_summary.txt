@@ -1,0 +1,71 @@
+ADMIN ENDPOINTS SUMMARY
+=======================
+
+CURRENT ADMIN ENDPOINTS AVAILABLE
+=================================
+
+1. USER MANAGEMENT ENDPOINTS
+===========================
+
+A. Get All Users (Admin Only)
+- Endpoint: GET /api/users
+- Access: Private/Admin
+- Description: Get all users with pagination and filtering
+- Query Parameters:
+  * page (default: 1)
+  * limit (default: 10)
+  * role (filter by user role)
+  * isActive (filter by account status)
+- Response: List of users with pagination info
+
+B. Get Single User (Admin Only)
+- Endpoint: GET /api/users/:id
+- Access: Private/Admin
+- Description: Get detailed information about a specific user
+- Response: User details with addresses
+
+C. Update User (Admin Only)
+- Endpoint: PUT /api/users/:id
+- Access: Private/Admin
+- Description: Update any user's information
+- Response: Updated user data
+
+D. Delete User (Admin Only)
+- Endpoint: DELETE /api/users/:id
+- Access: Private/Admin
+- Description: Delete a user account
+- Response: Success confirmation
+
+2. PRODUCT MANAGEMENT ENDPOINTS
+==============================
+
+A. Create Product (Admin Only)
+- Endpoint: POST /api/products
+- Access: Private/Admin
+- Description: Create a new product in the database
+- Required Fields: name, description, brand, category, gender, price, images, colors, sizes
+- Response: Created product details
+
+B. Update Product (Admin Only)
+- Endpoint: PUT /api/products/:id
+- Access: Private/Admin
+- Description: Update an existing product
+- Response: Updated product details
+
+C. Delete Product (Admin Only)
+- Endpoint: DELETE /api/products/:id
+- Access: Private/Admin
+- Description: Delete a product from the database
+- Response: Success confirmation
+
+3. ORDER MANAGEMENT ENDPOINTS
+============================
+
+A. Update Order Status (Admin Only)
+- Endpoint: PUT /api/orders/:id/status
+- Access: Private/Admin
+- Description: Update the status of an order
+- Required Fields: status (pending, confirmed, processing, shipped, delivered, cancelled, refunded)
+- Optional Fields: note (max 200 characters)
+- Response: Updated order details
+

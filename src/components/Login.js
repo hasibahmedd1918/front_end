@@ -1,83 +1,100 @@
-import React, { useState, useEffect } from 'react';
-import { useUser } from '../context/UserContext';
+import React, { useState, useContext, useEffect } from 'react';
+import { FaUser, FaLock, FaEye, FaEyeSlash, FaGoogle, FaFacebook, FaTimes, FaPhone } from 'react-icons/fa';
+import { UserContext } from '../context/UserContext';
 import './Login.css';
 
-const Login = ({ onClose, onLoginSuccess }) => {
-  const { login, signup, isAuthenticated, isLoading, error, clearError } = useUser();
+const Login = ({ onClose }) => {
   const [isLogin, setIsLogin] = useState(true);
   const [formData, setFormData] = useState({
     email: '',
     password: '',
-    confirmPassword: '',
     firstName: '',
-    lastName: ''
+    lastName: '',
+    phone: ''
   });
-  const [formErrors, setFormErrors] = useState({});
+  const [showPassword, setShowPassword] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [validationErrors, setValidationErrors] = useState({});
+  const [retryCount, setRetryCount] = useState(0);
+  const [isRateLimited, setIsRateLimited] = useState(false);
+  const [countdown, setCountdown] = useState(0);
 
-  // Close modal if user is authenticated
+  const { login, register } = useContext(UserContext);
+
+  // Start countdown when rate limited
   useEffect(() => {
-    if (isAuthenticated) {
-      if (onLoginSuccess) {
-        onLoginSuccess();
-      } else {
-        onClose();
-      }
+    if (isRateLimited && countdown === 0) {
+      setCountdown(60); // 60 seconds countdown
     }
-  }, [isAuthenticated, onClose, onLoginSuccess]);
+  }, [isRateLimited]);
 
-  // Clear errors when switching modes
+  // Countdown timer
   useEffect(() => {
-    clearError();
-    setFormErrors({});
-  }, [isLogin, clearError]);
-
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-    
-    // Clear field error when user starts typing
-    if (formErrors[name]) {
-      setFormErrors(prev => ({
-        ...prev,
-        [name]: ''
-      }));
+    if (countdown > 0) {
+      const timer = setTimeout(() => {
+        setCountdown(countdown - 1);
+      }, 1000);
+      return () => clearTimeout(timer);
+    } else if (countdown === 0 && isRateLimited) {
+      setIsRateLimited(false);
+      setRetryCount(0);
     }
-  };
+  }, [countdown, isRateLimited]);
 
   const validateForm = () => {
     const errors = {};
 
-    if (!formData.email) {
-      errors.email = 'Email is required';
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      errors.email = 'Email is invalid';
-    }
-
-    if (!formData.password) {
-      errors.password = 'Password is required';
-    } else if (formData.password.length < 6) {
-      errors.password = 'Password must be at least 6 characters';
-    }
-
     if (!isLogin) {
-      if (!formData.firstName) {
-        errors.firstName = 'First name is required';
+      // Registration validation
+      if (!formData.firstName || formData.firstName.length < 2 || formData.firstName.length > 50) {
+        errors.firstName = 'First name must be between 2 and 50 characters';
       }
-      if (!formData.lastName) {
-        errors.lastName = 'Last name is required';
+      if (!formData.lastName || formData.lastName.length < 2 || formData.lastName.length > 50) {
+        errors.lastName = 'Last name must be between 2 and 50 characters';
       }
-      if (!formData.confirmPassword) {
-        errors.confirmPassword = 'Please confirm your password';
-      } else if (formData.password !== formData.confirmPassword) {
-        errors.confirmPassword = 'Passwords do not match';
+      if (!formData.email || !/\S+@\S+\.\S+/.test(formData.email)) {
+        errors.email = 'Please enter a valid email address';
+      }
+      if (!formData.password || formData.password.length < 6) {
+        errors.password = 'Password must be at least 6 characters';
+      } else if (!/\d/.test(formData.password)) {
+        errors.password = 'Password must contain at least one number';
+      }
+      if (formData.phone && !/^\+?[0-9]{10,15}$/.test(formData.phone.replace(/\s/g, ''))) {
+        errors.phone = 'Please enter a valid phone number';
+      }
+    } else {
+      // Login validation
+      if (!formData.email) {
+        errors.email = 'Email is required';
+      }
+      if (!formData.password) {
+        errors.password = 'Password is required';
       }
     }
 
-    setFormErrors(errors);
+    setValidationErrors(errors);
     return Object.keys(errors).length === 0;
+  };
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData({
+      ...formData,
+      [name]: value
+    });
+    setError('');
+    setSuccess('');
+    
+    // Clear field-specific validation error
+    if (validationErrors[name]) {
+      setValidationErrors(prev => ({
+        ...prev,
+        [name]: ''
+      }));
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -87,228 +104,336 @@ const Login = ({ onClose, onLoginSuccess }) => {
       return;
     }
 
+    // Reset rate limit state on new attempt
+    if (isRateLimited) {
+      setIsRateLimited(false);
+      setRetryCount(0);
+    }
+
+    setIsLoading(true);
+    setError('');
+    setSuccess('');
+
     try {
-      let result;
-      
       if (isLogin) {
-        result = await login({
+        // Use UserContext login function
+        const result = await login({
           email: formData.email,
           password: formData.password
         });
+
+        if (result.success) {
+          setSuccess('Login successful! Welcome back!');
+          setTimeout(() => {
+            onClose();
+            
+            // Get user data from localStorage to check role
+            const userData = JSON.parse(localStorage.getItem('user') || '{}');
+            console.log('Login - User data from localStorage:', userData);
+            console.log('Login - User role from localStorage:', userData.role);
+            
+            // Check if user is admin and redirect accordingly
+            if (userData.role === 'admin') {
+              // For admin users, trigger admin panel
+              setTimeout(() => {
+                // Dispatch custom event to open admin panel
+                window.dispatchEvent(new CustomEvent('openAdminPanel'));
+              }, 100);
+            } else {
+              // For regular users, open profile
+              setTimeout(() => {
+                const profileButton = document.querySelector('.dropdown-item');
+                if (profileButton) {
+                  profileButton.click();
+                }
+              }, 100);
+            }
+          }, 1500);
+        } else {
+          setError(result.error || 'Login failed. Please check your credentials.');
+        }
       } else {
-        result = await signup({
+        // Use UserContext register function
+        const registerData = {
+          firstName: formData.firstName,
+          lastName: formData.lastName,
           email: formData.email,
           password: formData.password,
-          firstName: formData.firstName,
-          lastName: formData.lastName
-        });
-      }
+          ...(formData.phone && { phone: formData.phone })
+        };
 
-      if (result.success) {
-        // Form will be reset and modal closed by useEffect
-        console.log(isLogin ? 'Login successful' : 'Signup successful');
-      } else {
-        console.error('Authentication failed:', result.error);
+        const result = await register(registerData);
+
+        if (result.success) {
+          setSuccess('Registration successful! Welcome to AI Fashion!');
+          setTimeout(() => {
+            onClose();
+            // Trigger profile modal to open after successful registration
+            setTimeout(() => {
+              const profileButton = document.querySelector('.dropdown-item');
+              if (profileButton) {
+                profileButton.click();
+              }
+            }, 100);
+          }, 1500);
+        } else {
+          if (result.error === 'User already exists with this email') {
+            setError('An account with this email already exists. Please login instead.');
+          } else if (result.details) {
+            // Handle validation errors from server
+            const serverErrors = {};
+            result.details.forEach(detail => {
+              serverErrors[detail.path] = detail.msg;
+            });
+            setValidationErrors(serverErrors);
+          } else {
+            setError(result.error || 'Registration failed. Please try again.');
+          }
+        }
       }
     } catch (error) {
-      console.error('Authentication error:', error);
+      console.error('Auth error:', error);
+      if (error.name === 'TypeError' && error.message.includes('JSON')) {
+        setError('Server returned an invalid response. Please try again.');
+      } else if (error.name === 'TypeError' && error.message.includes('fetch')) {
+        setError('Network error. Please check your connection and try again.');
+      } else {
+        setError('An unexpected error occurred. Please try again.');
+      }
+    } finally {
+      setIsLoading(false);
     }
+  };
+
+  const handleRetry = () => {
+    setError('');
+    setIsRateLimited(false);
+    setRetryCount(0);
+    handleSubmit(new Event('submit'));
+  };
+
+  const handleDemoLogin = () => {
+    setFormData({
+      email: 'demo@example.com',
+      password: 'demo123',
+      firstName: '',
+      lastName: '',
+      phone: ''
+    });
+  };
+
+  const togglePasswordVisibility = () => {
+    setShowPassword(!showPassword);
   };
 
   const toggleMode = () => {
     setIsLogin(!isLogin);
-    setFormData({
-      email: '',
-      password: '',
-      confirmPassword: '',
-      firstName: '',
-      lastName: ''
-    });
-    setFormErrors({});
+    setError('');
+    setSuccess('');
+    setValidationErrors({});
+    setFormData({ email: '', password: '', firstName: '', lastName: '', phone: '' });
   };
 
   return (
-    <div className="login-overlay" onClick={onClose}>
-      <div className="login-modal" onClick={(e) => e.stopPropagation()}>
+    <div className="login-overlay">
+      <div className="login-modal">
         <button className="close-btn" onClick={onClose}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M18 6L6 18M6 6l12 12"/>
-          </svg>
+          <FaTimes />
         </button>
 
-        <div className="login-content">
-          <div className="login-header">
+        <div className="login-header">
+          <div className="logo-section">
+            <div className="logo-icon">
+              <FaUser />
+            </div>
             <h2>{isLogin ? 'Welcome Back' : 'Create Account'}</h2>
-            <p>{isLogin ? 'Sign in to your AI Fashion account' : 'Join AI Fashion for personalized shopping'}</p>
+            <p>{isLogin ? 'Sign in to your account' : 'Join our fashion community'}</p>
           </div>
+        </div>
 
-          {error && (
-            <div className="error-message">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-                <line x1="12" y1="9" x2="12" y2="13"/>
-                <line x1="12" y1="17" x2="12.01" y2="17"/>
-              </svg>
-              {error}
+        <form onSubmit={handleSubmit} className="login-form">
+          {!isLogin && (
+            <div className="name-fields">
+              <div className="form-group">
+                <label>First Name *</label>
+                <input
+                  type="text"
+                  name="firstName"
+                  value={formData.firstName}
+                  onChange={handleInputChange}
+                  placeholder="Enter your first name"
+                  required
+                  className={validationErrors.firstName ? 'error' : ''}
+                />
+                {validationErrors.firstName && (
+                  <span className="field-error">{validationErrors.firstName}</span>
+                )}
+              </div>
+              <div className="form-group">
+                <label>Last Name *</label>
+                <input
+                  type="text"
+                  name="lastName"
+                  value={formData.lastName}
+                  onChange={handleInputChange}
+                  placeholder="Enter your last name"
+                  required
+                  className={validationErrors.lastName ? 'error' : ''}
+                />
+                {validationErrors.lastName && (
+                  <span className="field-error">{validationErrors.lastName}</span>
+                )}
+              </div>
             </div>
           )}
 
-          <form className="login-form" onSubmit={handleSubmit}>
-            {!isLogin && (
-              <div className="name-fields">
-                <div className="form-group">
-                  <label htmlFor="firstName">First Name</label>
-                  <input
-                    type="text"
-                    id="firstName"
-                    name="firstName"
-                    value={formData.firstName}
-                    onChange={handleInputChange}
-                    required={!isLogin}
-                    placeholder="Enter your first name"
-                    className={formErrors.firstName ? 'error' : ''}
-                  />
-                  {formErrors.firstName && (
-                    <span className="field-error">{formErrors.firstName}</span>
-                  )}
-                </div>
-                <div className="form-group">
-                  <label htmlFor="lastName">Last Name</label>
-                  <input
-                    type="text"
-                    id="lastName"
-                    name="lastName"
-                    value={formData.lastName}
-                    onChange={handleInputChange}
-                    required={!isLogin}
-                    placeholder="Enter your last name"
-                    className={formErrors.lastName ? 'error' : ''}
-                  />
-                  {formErrors.lastName && (
-                    <span className="field-error">{formErrors.lastName}</span>
-                  )}
-                </div>
-              </div>
+          <div className="form-group">
+            <label>Email Address *</label>
+            <input
+              type="email"
+              name="email"
+              value={formData.email}
+              onChange={handleInputChange}
+              placeholder="Enter your email"
+              required
+              className={validationErrors.email ? 'error' : ''}
+            />
+            {validationErrors.email && (
+              <span className="field-error">{validationErrors.email}</span>
             )}
-
-            <div className="form-group">
-              <label htmlFor="email">Email Address</label>
-              <input
-                type="email"
-                id="email"
-                name="email"
-                value={formData.email}
-                onChange={handleInputChange}
-                required
-                placeholder="Enter your email"
-                className={formErrors.email ? 'error' : ''}
-              />
-              {formErrors.email && (
-                <span className="field-error">{formErrors.email}</span>
-              )}
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="password">Password</label>
-              <input
-                type="password"
-                id="password"
-                name="password"
-                value={formData.password}
-                onChange={handleInputChange}
-                required
-                placeholder="Enter your password"
-                className={formErrors.password ? 'error' : ''}
-              />
-              {formErrors.password && (
-                <span className="field-error">{formErrors.password}</span>
-              )}
-            </div>
-
-            {!isLogin && (
-              <div className="form-group">
-                <label htmlFor="confirmPassword">Confirm Password</label>
-                <input
-                  type="password"
-                  id="confirmPassword"
-                  name="confirmPassword"
-                  value={formData.confirmPassword}
-                  onChange={handleInputChange}
-                  required={!isLogin}
-                  placeholder="Confirm your password"
-                  className={formErrors.confirmPassword ? 'error' : ''}
-                />
-                {formErrors.confirmPassword && (
-                  <span className="field-error">{formErrors.confirmPassword}</span>
-                )}
-              </div>
-            )}
-
-            {isLogin && (
-              <div className="form-options">
-                <label className="checkbox-label">
-                  <input type="checkbox" />
-                  <span className="checkmark"></span>
-                  Remember me
-                </label>
-                <a href="#forgot-password" className="forgot-link">Forgot password?</a>
-              </div>
-            )}
-
-            <button 
-              type="submit" 
-              className="btn btn-primary submit-btn"
-              disabled={isLoading}
-            >
-              {isLoading ? (
-                <div className="loading-spinner">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M21 12a9 9 0 11-6.219-8.56"/>
-                  </svg>
-                </div>
-              ) : (
-                isLogin ? 'Sign In' : 'Create Account'
-              )}
-            </button>
-          </form>
-
-          <div className="divider">
-            <span>or</span>
-          </div>
-
-          <div className="social-login">
-            <button className="btn btn-secondary social-btn">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M22 4H2v16h20V4zM7 8h10M7 12h10M7 16h6"/>
-              </svg>
-              Continue with Google
-            </button>
-            
-            <button className="btn btn-secondary social-btn">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/>
-              </svg>
-              Continue with Facebook
-            </button>
-          </div>
-
-          <div className="login-footer">
-            <p>
-              {isLogin ? "Don't have an account?" : "Already have an account?"}
-              <button className="switch-mode-btn" onClick={toggleMode}>
-                {isLogin ? 'Sign up' : 'Sign in'}
-              </button>
-            </p>
           </div>
 
           {!isLogin && (
-            <div className="terms-notice">
-              <p>By creating an account, you agree to our 
-                <a href="#terms"> Terms of Service</a> and 
-                <a href="#privacy"> Privacy Policy</a>
-              </p>
+            <div className="form-group">
+              <label>Phone Number (Optional)</label>
+              <div className="phone-input">
+                <FaPhone className="phone-icon" />
+                <input
+                  type="tel"
+                  name="phone"
+                  value={formData.phone}
+                  onChange={handleInputChange}
+                  placeholder="+880 1712345678"
+                  className={validationErrors.phone ? 'error' : ''}
+                />
+              </div>
+              {validationErrors.phone && (
+                <span className="field-error">{validationErrors.phone}</span>
+              )}
             </div>
           )}
+
+          <div className="form-group">
+            <label>Password *</label>
+            <div className="password-input">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                name="password"
+                value={formData.password}
+                onChange={handleInputChange}
+                placeholder={isLogin ? "Enter your password" : "Create a password (min 6 chars, 1 number)"}
+                required
+                className={validationErrors.password ? 'error' : ''}
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={togglePasswordVisibility}
+              >
+                {showPassword ? <FaEyeSlash /> : <FaEye />}
+              </button>
+            </div>
+            {validationErrors.password && (
+              <span className="field-error">{validationErrors.password}</span>
+            )}
+          </div>
+
+          {isLogin && (
+            <div className="form-options">
+              <label className="remember-me">
+                <input type="checkbox" />
+                <span>Remember me</span>
+              </label>
+              <button type="button" className="forgot-password">
+                Forgot Password?
+              </button>
+            </div>
+          )}
+
+          {error && (
+            <div className="error-message">
+              <div className="error-content">
+                {error}
+                {isRateLimited && countdown > 0 && (
+                  <div className="countdown">
+                    You can try again in {countdown} seconds
+                  </div>
+                )}
+              </div>
+              {isRateLimited && retryCount < 3 && countdown === 0 && (
+                <button 
+                  type="button" 
+                  className={`retry-btn ${isLoading ? 'loading' : ''}`}
+                  onClick={handleRetry}
+                  disabled={isLoading}
+                >
+                  {isLoading ? 'Retrying...' : 'Try Again'}
+                </button>
+              )}
+            </div>
+          )}
+          {success && <div className="success-message">{success}</div>}
+
+          <button
+            type="submit"
+            className={`submit-btn ${isLoading ? 'loading' : ''}`}
+            disabled={isLoading}
+          >
+            {isLoading ? (
+              <div className="loading-spinner"></div>
+            ) : (
+              isLogin ? 'Sign In' : 'Create Account'
+            )}
+          </button>
+
+          {isLogin && (
+            <button
+              type="button"
+              className="demo-btn"
+              onClick={handleDemoLogin}
+            >
+              Try Demo Login
+            </button>
+          )}
+        </form>
+
+        <div className="social-login">
+          <div className="divider">
+            <span>or continue with</span>
+          </div>
+          <div className="social-buttons">
+            <button type="button" className="social-btn google">
+              <FaGoogle />
+              <span>Google</span>
+            </button>
+            <button type="button" className="social-btn facebook">
+              <FaFacebook />
+              <span>Facebook</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="login-footer">
+          <p>
+            {isLogin ? "Don't have an account? " : "Already have an account? "}
+            <button
+              type="button"
+              className="toggle-btn"
+              onClick={toggleMode}
+            >
+              {isLogin ? 'Sign Up' : 'Sign In'}
+            </button>
+          </p>
         </div>
       </div>
     </div>

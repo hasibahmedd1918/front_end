@@ -1,31 +1,48 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import './App.css';
 import Header from './components/Header';
+import Hero from './components/Hero';
 import ProductGrid from './components/ProductGrid';
+import SingleProductView from './components/SingleProductView';
 import Footer from './components/Footer';
-import Cart from './components/Cart';
-import ApiTest from './components/ApiTest';
+import DebugPanel from './components/DebugPanel';
+import BackendStatus from './components/BackendStatus';
 import { CartProvider } from './context/CartContext';
-import { UserProvider, useUser } from './context/UserContext';
+import { UserProvider } from './context/UserContext';
+
+function HomePage({ searchQuery, onSearch }) {
+  return (
+    <>
+      <Hero />
+      <ProductGrid searchQuery={searchQuery} />
+    </>
+  );
+}
 
 function AppContent() {
-  const { checkAuthStatus } = useUser();
-  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
 
-  useEffect(() => {
-    checkAuthStatus();
-  }, [checkAuthStatus]);
+  const handleSearch = (query) => {
+    setSearchQuery(query);
+  };
 
   return (
-    <div className="App">
-      <Header onCartClick={() => setIsCartOpen(true)} />
-      <main>
-        {/* <ApiTest /> */}
-        <ProductGrid />
-      </main>
-      <Footer />
-      <Cart isOpen={isCartOpen} onClose={() => setIsCartOpen(false)} />
-    </div>
+    <Router>
+      <div className="App">
+        <Header onSearch={handleSearch} />
+        <main>
+          <Routes>
+            <Route path="/" element={<HomePage searchQuery={searchQuery} onSearch={handleSearch} />} />
+            <Route path="/product/:productId" element={<SingleProductView />} />
+            <Route path="/products" element={<HomePage searchQuery={searchQuery} onSearch={handleSearch} />} />
+          </Routes>
+        </main>
+        <Footer />
+        <DebugPanel />
+        <BackendStatus />
+      </div>
+    </Router>
   );
 }
 

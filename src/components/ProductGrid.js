@@ -1,89 +1,48 @@
-import React, { useState, useEffect } from 'react';
-import { useCart } from '../context/CartContext';
-import { useUser } from '../context/UserContext';
-import ProductDetails from './ProductDetails';
+import React, { useState, useEffect, useContext } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { CartContext } from '../context/CartContext';
+import { UserContext } from '../context/UserContext';
 import apiService from '../services/api';
 import './ProductGrid.css';
 
-const ProductGrid = () => {
-  const { addItem } = useCart();
-  const { addToWishlist, removeFromWishlist, isInWishlist, isAuthenticated } = useUser();
-  const [selectedCategory, setSelectedCategory] = useState('all');
-  const [selectedProduct, setSelectedProduct] = useState(null);
+const ProductGrid = ({ searchQuery = '' }) => {
+  const navigate = useNavigate();
+  const { addItem } = useContext(CartContext);
+  const { addToWishlist, removeFromWishlist, isInWishlist, user } = useContext(UserContext);
   const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Fetch products and categories on component mount
+  // Fetch products on component mount
   useEffect(() => {
     const fetchData = async () => {
       try {
         setLoading(true);
         setError(null);
         
-        console.log('Fetching products and categories...');
-        console.log('API URL:', process.env.REACT_APP_API_URL || 'http://localhost:5000/api');
+        console.log('Fetching products...');
+        console.log('API URL:', process.env.REACT_APP_API_URL );
         
-        // Fetch products with optional parameters
-        const productsResponse = await apiService.getProducts({
-          // You can add filtering, sorting, pagination here
-          // page: 1,
-          // limit: 20,
-          // category: selectedCategory !== 'all' ? selectedCategory : undefined,
-          // sort: 'name'
+        // Fetch all products without category filtering
+        const productsArray = await apiService.getProducts({
+          page: 1,
+          limit: 50, // Increased limit to get more products
+          sort: 'name'
         });
-        console.log('Products response:', productsResponse);
         
-        // Handle different possible response structures
-        let productsArray = [];
-        if (Array.isArray(productsResponse)) {
-          productsArray = productsResponse;
-        } else if (productsResponse.success && productsResponse.data && productsResponse.data.products && Array.isArray(productsResponse.data.products)) {
-          // Handle the specific structure: {success: true, data: {products: [...]}}
-          productsArray = productsResponse.data.products;
-        } else if (productsResponse.products && Array.isArray(productsResponse.products)) {
-          productsArray = productsResponse.products;
-        } else if (productsResponse.data && Array.isArray(productsResponse.data)) {
-          productsArray = productsResponse.data;
-        } else {
-          console.warn('Unexpected products response structure:', productsResponse);
-        }
-        
+        console.log('Normalized products:', productsArray);
+        console.log('Real products from API:', productsArray.map(p => ({
+          id: p.id || p._id,
+          name: p.name,
+          brand: p.brand,
+          price: p.price,
+          category: p.category,
+          images: p.images,
+          colors: p.colors,
+          sizes: p.sizes
+        })));
         setProducts(productsArray);
-        console.log('Set products:', productsArray);
         console.log('Products array length:', productsArray.length);
-        
-        // Fetch categories (this might fail if endpoint doesn't exist, that's ok)
-        try {
-          const categoriesResponse = await apiService.getProductCategories();
-          console.log('Categories response:', categoriesResponse);
-          
-          let categoriesArray = [];
-          if (Array.isArray(categoriesResponse)) {
-            categoriesArray = categoriesResponse;
-          } else if (categoriesResponse.categories && Array.isArray(categoriesResponse.categories)) {
-            categoriesArray = categoriesResponse.categories;
-          } else if (categoriesResponse.data && Array.isArray(categoriesResponse.data)) {
-            categoriesArray = categoriesResponse.data;
-          }
-          
-          setCategories([
-            { id: 'all', name: 'All Products' },
-            ...categoriesArray.map(cat => ({
-              id: cat.id || cat._id || cat.name?.toLowerCase(),
-              name: cat.name || cat
-            }))
-          ]);
-        } catch (categoryError) {
-          console.warn('Categories endpoint failed, using products to generate categories:', categoryError);
-          // Generate categories from products if categories endpoint fails
-          const uniqueCategories = [...new Set(productsArray.map(p => p.category).filter(Boolean))];
-          setCategories([
-            { id: 'all', name: 'All Products' },
-            ...uniqueCategories.map(cat => ({ id: cat, name: cat.charAt(0).toUpperCase() + cat.slice(1) }))
-          ]);
-        }
         
       } catch (error) {
         console.error('Error fetching data:', error);
@@ -96,25 +55,58 @@ const ProductGrid = () => {
     fetchData();
   }, []);
 
-  const filteredProducts = selectedCategory === 'all' 
-    ? products 
-    : products.filter(product => product.category === selectedCategory);
+  // Filter products based on search query only
+  const getFilteredProducts = () => {
+    let filtered = products;
 
-  console.log('Current products state:', products);
-  console.log('Selected category:', selectedCategory);
-  console.log('Filtered products:', filteredProducts);
-  console.log('Filtered products length:', filteredProducts.length);
+    // Filter by search query
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase().trim();
+      filtered = filtered.filter(product => {
+        const productName = (product.name || product.title || '').toLowerCase();
+        const productDescription = (product.description || '').toLowerCase();
+        const productCategory = (product.category || '').toLowerCase();
+        const productBrand = (product.brand || '').toLowerCase();
+        const productTags = (product.tags || []).join(' ').toLowerCase();
+        
+        return productName.includes(query) ||
+               productDescription.includes(query) ||
+               productCategory.includes(query) ||
+               productBrand.includes(query) ||
+               productTags.includes(query);
+      });
+    }
 
-  const handleProductClick = (product) => {
-    setSelectedProduct(product);
+    return filtered;
   };
 
-  const handleAddToCart = (product) => {
-    addItem(product);
+  const filteredProducts = getFilteredProducts();
+
+  const handleProductClick = (product) => {
+    navigate(`/product/${product.id || product._id}`);
+  };
+
+  const handleAddToCart = async (product) => {
+    try {
+      // Get available sizes for the product
+      const availableSizes = getAvailableSizes(product);
+      const defaultSize = availableSizes.length > 0 ? availableSizes[0] : 'Free Size';
+      
+      // Add product with default size
+      const productWithSize = {
+        ...product,
+        size: defaultSize
+      };
+      
+      await addItem(productWithSize);
+    } catch (error) {
+      console.error('Failed to add item to cart:', error);
+      alert('Failed to add item to cart. Please try again.');
+    }
   };
 
   const handleWishlistToggle = (product) => {
-    if (!isAuthenticated) {
+    if (!user) {
       // Show login prompt or redirect to login
       alert('Please log in to add items to your wishlist');
       return;
@@ -127,8 +119,45 @@ const ProductGrid = () => {
     }
   };
 
-  const closeProductDetails = () => {
-    setSelectedProduct(null);
+
+
+  // Helper function to get primary image from product
+  const getPrimaryImage = (product) => {
+    if (product.images && Array.isArray(product.images) && product.images.length > 0) {
+      // Find primary image or use first image
+      const primaryImage = product.images.find(img => img.isPrimary) || product.images[0];
+      return primaryImage.url || primaryImage;
+    }
+    return product.image || product.img || 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=500&h=600&fit=crop';
+  };
+
+  // Helper function to get primary color from product
+  const getPrimaryColor = (product) => {
+    if (product.colors && Array.isArray(product.colors) && product.colors.length > 0) {
+      // Find available color or use first color
+      const availableColor = product.colors.find(color => color.available) || product.colors[0];
+      return {
+        name: availableColor.name,
+        hex: availableColor.hex || '#FFFFFF'
+      };
+    }
+    return null;
+  };
+
+  // Helper function to get available sizes from product
+  const getAvailableSizes = (product) => {
+    if (product.sizes && Array.isArray(product.sizes)) {
+      return product.sizes.filter(size => size.available).map(size => size.size);
+    }
+    return [];
+  };
+
+  // Helper function to calculate total stock
+  const getTotalStock = (product) => {
+    if (product.sizes && Array.isArray(product.sizes)) {
+      return product.sizes.reduce((total, size) => total + (parseInt(size.stock) || 0), 0);
+    }
+    return 0;
   };
 
   if (loading) {
@@ -174,20 +203,33 @@ const ProductGrid = () => {
     <section className="product-grid" id="products">
       <div className="container">
         <div className="section-header">
-          <h1 className="main-title">Our Collection</h1>
-          <p className="section-description">Discover AI-curated fashion pieces tailored to your style</p>
-        </div>
-
-        <div className="category-filters">
-          {categories.map(category => (
-            <button
-              key={category.id}
-              className={`category-btn ${selectedCategory === category.id ? 'active' : ''}`}
-              onClick={() => setSelectedCategory(category.id)}
+          <h1 className="main-title">
+            {searchQuery ? `Search Results for "${searchQuery}"` : 'All Products'}
+          </h1>
+          <p className="section-description">
+            {searchQuery 
+              ? `Found ${filteredProducts.length} product${filteredProducts.length !== 1 ? 's' : ''} matching your search`
+              : `Showing all ${filteredProducts.length} available products`
+            }
+          </p>
+          {searchQuery && (
+            <button 
+              className="clear-search-btn"
+              onClick={() => window.location.reload()}
+              style={{
+                background: 'linear-gradient(135deg, #8B5CF6 0%, #A855F7 100%)',
+                color: 'white',
+                border: 'none',
+                padding: '0.5rem 1rem',
+                borderRadius: '20px',
+                cursor: 'pointer',
+                fontSize: '0.875rem',
+                marginTop: '1rem'
+              }}
             >
-              {category.name}
+              Clear Search
             </button>
-          ))}
+          )}
         </div>
 
         {filteredProducts.length === 0 ? (
@@ -196,124 +238,228 @@ const ProductGrid = () => {
               <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" style={{ marginBottom: '1rem' }}>
                 <path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
               </svg>
-              <h3>No products found</h3>
-              <p>Try selecting a different category or check back later.</p>
+              <h3>
+                {searchQuery 
+                  ? `No products found for "${searchQuery}"`
+                  : 'No products available'
+                }
+              </h3>
+              <p>
+                {searchQuery 
+                  ? 'Try searching for different keywords or browse all products.'
+                  : 'Check back later for new products.'
+                }
+              </p>
+              {searchQuery && (
+                <button 
+                  onClick={() => window.location.reload()}
+                  style={{
+                    background: 'linear-gradient(135deg, #8B5CF6 0%, #A855F7 100%)',
+                    color: 'white',
+                    border: 'none',
+                    padding: '0.75rem 1.5rem',
+                    borderRadius: '25px',
+                    cursor: 'pointer',
+                    fontSize: '0.875rem',
+                    marginTop: '1rem'
+                  }}
+                >
+                  Browse All Products
+                </button>
+              )}
             </div>
           </div>
         ) : (
-          <div className="products-grid">
+          <div className="modern-products-grid">
             {filteredProducts.map(product => {
             // Handle different possible field names from database
             const productId = product.id || product._id;
             const productName = product.name || product.title;
-            const productDescription = product.shortDescription || product.description || product.desc || '';
-            const productPrice = product.price;
-            // Handle images array structure: images[0].url or direct image URLs
-            const productImage = product.images?.[0]?.url || product.imageUrl || product.image || product.thumbnail || 'https://via.placeholder.com/300x400/f8f9fa/666?text=No+Image';
-            const productRating = product.ratings?.average || product.rating || product.averageRating || 0;
-            const productReviews = product.ratings?.count || product.reviews?.length || product.reviewCount || 0;
+            const productPrice = product.price || product.cost;
+            const productOriginalPrice = product.originalPrice || product.oldPrice;
+            const productDiscount = product.discount || product.discountPercentage;
+            const productRating = product.rating || product.ratings?.average || 0;
+            const productReviews = product.reviews || product.ratings?.count || 0;
+            const productImage = getPrimaryImage(product);
+            const productCategory = product.category || product.type;
+            const productColors = product.colors || product.colorOptions || [];
+            const productSizes = getAvailableSizes(product);
+            const productInStock = getTotalStock(product) > 0;
+            const primaryColor = getPrimaryColor(product);
+
+            // Normalize product data
+            const normalizedProduct = {
+              id: productId,
+              name: productName,
+              price: productPrice,
+              originalPrice: productOriginalPrice,
+              discount: productDiscount,
+              rating: productRating,
+              reviews: productReviews,
+              image: productImage,
+              category: productCategory,
+              colors: productColors,
+              sizes: productSizes,
+              inStock: productInStock,
+              description: product.description,
+              tags: product.tags || [],
+              brand: product.brand,
+              totalStock: getTotalStock(product),
+              primaryColor: primaryColor,
+              bengaliName: product.bengaliName || product.banglaName || product.nameBn
+            };
             
             return (
-              <div key={productId} className="product-card" onClick={() => handleProductClick(product)}>
-                <div className="product-image">
+              <div key={normalizedProduct.id} className="modern-product-card" onClick={() => handleProductClick(normalizedProduct)}>
+                <div className="product-image-container">
                   <img 
-                    src={productImage} 
-                    alt={productName}
+                    src={normalizedProduct.image} 
+                    alt={normalizedProduct.name}
+                    className="product-image"
                     onError={(e) => {
-                      e.target.src = 'https://via.placeholder.com/300x400/f8f9fa/666?text=No+Image';
+                      e.target.src = 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=500&h=600&fit=crop';
                     }}
                   />
-                  <div className="product-overlay">
-                    <div className="product-actions">
+                  
+                  {/* Discount Badge */}
+                  {normalizedProduct.discount && normalizedProduct.discount > 0 && (
+                    <div className="discount-badge">-{normalizedProduct.discount}%</div>
+                  )}
+
+                  {/* Category Badge */}
+                  {normalizedProduct.category && (
+                    <div className="category-badge">{normalizedProduct.category}</div>
+                  )}
+
+                  {/* Stock Badge */}
+                  {normalizedProduct.totalStock <= 5 && normalizedProduct.totalStock > 0 && (
+                    <div className="stock-badge low-stock">
+                      Only {normalizedProduct.totalStock} left
+                    </div>
+                  )}
+
+                  {/* Out of Stock Badge */}
+                  {normalizedProduct.totalStock === 0 && (
+                    <div className="stock-badge out-of-stock">
+                      Out of Stock
+                    </div>
+                  )}
+
+                  {/* Wishlist Button */}
                       <button 
-                        className="btn btn-primary"
+                    className={`wishlist-btn-floating ${isInWishlist(normalizedProduct.id) ? 'in-wishlist' : ''}`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleAddToCart(product);
+                      handleWishlistToggle(normalizedProduct);
                         }}
+                    title={isInWishlist(normalizedProduct.id) ? 'Remove from wishlist' : 'Add to wishlist'}
                       >
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="M3 3h2l.4 2M7 13h10l4-8H5.4m0 0L7 13m0 0l-2.5 5M7 13l2.5 5m6-5v6a2 2 0 01-2 2H9a2 2 0 01-2-2v-6m8 0V9a2 2 0 00-2-2H9a2 2 0 00-2 2v4.01"/>
-                        </svg>
-                        Add to Cart
-                      </button>
-                      <button 
-                        className={`wishlist-btn ${isInWishlist(productId) ? 'in-wishlist' : ''}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleWishlistToggle(product);
-                        }}
-                        title={isInWishlist(productId) ? 'Remove from wishlist' : 'Add to wishlist'}
-                      >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill={isInWishlist(productId) ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2">
                           <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
                         </svg>
                       </button>
-                    </div>
-                  </div>
                 </div>
                 
+                <div className="product-details">
                 <div className="product-info">
-                  <h3 className="product-name">{productName}</h3>
-                  <p className="product-description">{productDescription}</p>
+                    <h3 className="product-name">{normalizedProduct.name}</h3>
+                    {normalizedProduct.bengaliName && (
+                      <p className="product-name-bn">{normalizedProduct.bengaliName}</p>
+                    )}
+                    {normalizedProduct.brand && (
+                      <p className="product-brand">{normalizedProduct.brand}</p>
+                    )}
                   
-                  {productRating > 0 && (
+                    {/* Rating */}
+                    {normalizedProduct.rating > 0 && (
                     <div className="product-rating">
                       <div className="stars">
                         {[...Array(5)].map((_, i) => (
-                          <svg
-                            key={i}
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill={i < Math.floor(productRating) ? "#ffd700" : "#e5e5e5"}
-                            stroke="currentColor"
-                            strokeWidth="1"
-                          >
-                            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
-                          </svg>
-                        ))}
-                      </div>
-                      <span className="rating-text">{productRating} ({productReviews} reviews)</span>
+                            <span key={i} className={`star ${i < Math.floor(normalizedProduct.rating) ? 'filled' : ''}`}>
+                              ★
+                            </span>
+                          ))}
+                        </div>
+                        <span className="rating-text">({normalizedProduct.reviews || 0})</span>
                     </div>
                   )}
                   
+                    {/* Price */}
                   <div className="product-price">
-                    <div className="price-container">
-                      <span className="price">${typeof productPrice === 'number' ? productPrice.toFixed(2) : productPrice}</span>
-                      {product.originalPrice && product.originalPrice > productPrice && (
-                        <span className="original-price">${product.originalPrice.toFixed(2)}</span>
-                      )}
-                      {product.discount && (
-                        <span className="discount-badge">{product.discount}% OFF</span>
+                      <span className="current-price">৳{normalizedProduct.price}</span>
+                      {normalizedProduct.originalPrice && normalizedProduct.originalPrice > normalizedProduct.price && (
+                        <span className="original-price">৳{normalizedProduct.originalPrice}</span>
                       )}
                     </div>
-                    <span className="ai-badge">AI Recommended</span>
+
+                    {/* Color Options */}
+                    {normalizedProduct.colors && normalizedProduct.colors.length > 0 && (
+                      <div className="option-row">
+                        <span className="option-label">Colors:</span>
+                        <div className="color-options">
+                          {normalizedProduct.colors.slice(0, 4).map((color, index) => (
+                            <div
+                              key={index}
+                              className="color-swatch"
+                              style={{ backgroundColor: color.hex || color.code || color }}
+                              title={color.name || color}
+                            />
+                          ))}
+                          {normalizedProduct.colors.length > 4 && (
+                            <span className="more-colors">+{normalizedProduct.colors.length - 4}</span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Size Options */}
+                    {normalizedProduct.sizes && normalizedProduct.sizes.length > 0 && (
+                      <div className="option-row">
+                        <span className="option-label">Size:</span>
+                        <div className="size-options">
+                          {normalizedProduct.sizes.slice(0, 4).map((size, index) => (
+                            <span key={index} className="size-option">
+                              {size}
+                            </span>
+                          ))}
+                          {normalizedProduct.sizes.length > 4 && (
+                            <span className="more-sizes">+{normalizedProduct.sizes.length - 4}</span>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
+
+                  {/* Add to Cart Button */}
+                  <button
+                    className={`add-to-cart-btn ${!normalizedProduct.inStock ? 'disabled' : ''}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (normalizedProduct.inStock) {
+                        handleAddToCart(normalizedProduct);
+                      }
+                    }}
+                    disabled={!normalizedProduct.inStock}
+                  >
+                    {normalizedProduct.inStock ? (
+                      <>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M3 3h2l.4 2M7 13h10l4-8H5.4m0 0L7 13m0 0l-2.5 5M7 13l2.5 5"/>
+                        </svg>
+                        Add to Cart
+                      </>
+                    ) : (
+                      'Out of Stock'
+                    )}
+                  </button>
                 </div>
               </div>
-            );
-          })}
+            )})}
           </div>
         )}
 
-        <div className="load-more">
-          <button className="btn btn-secondary">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
-            </svg>
-            Load More Products
-          </button>
-        </div>
-      </div>
 
-      {/* Product Details Modal */}
-      {selectedProduct && (
-        <ProductDetails 
-          product={selectedProduct} 
-          onClose={closeProductDetails}
-        />
-      )}
+      </div>
     </section>
   );
 };

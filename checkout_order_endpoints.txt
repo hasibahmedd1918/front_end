@@ -1,0 +1,582 @@
+CHECKOUT & ORDER ENDPOINTS
+==========================
+
+MAIN CHECKOUT ENDPOINT
+=====================
+
+ENDPOINT: POST /api/orders
+FULL URL: http://localhost:5000/api/orders
+DESCRIPTION: Create a new order from user's cart (checkout process)
+ACCESS: Private (requires authentication)
+
+REQUEST BODY VALIDATION:
+=======================
+
+REQUIRED FIELDS:
+- shippingAddress (object)
+  * firstName (string, required)
+  * lastName (string, required)
+  * street (string, required)
+  * city (string, required)
+  * state (string, required)
+  * zipCode (string, required)
+- paymentMethod (string, required)
+  * Valid options: ['credit_card', 'debit_card', 'paypal', 'stripe', 'apple_pay', 'google_pay', 'bkash', 'nagad', 'rocket']
+
+CONDITIONAL FIELDS (for Bangladeshi payment methods):
+- mobileNumber (string, required if paymentMethod is 'bkash', 'nagad', or 'rocket')
+- transactionNumber (string, required if paymentMethod is 'bkash', 'nagad', or 'rocket')
+
+OPTIONAL FIELDS:
+- billingAddress (object) - If not provided, uses shippingAddress
+- notes (string, max 500 characters)
+
+EXAMPLE REQUEST:
+===============
+
+```bash
+POST http://localhost:5000/api/orders
+Authorization: Bearer <JWT_TOKEN>
+Content-Type: application/json
+```
+
+```json
+{
+  "shippingAddress": {
+    "firstName": "Ahmed",
+    "lastName": "Khan",
+    "street": "123 Dhaka Street",
+    "city": "Dhaka",
+    "state": "Dhaka",
+    "zipCode": "1200",
+    "country": "BD",
+    "phone": "+8801712345678"
+  },
+  "billingAddress": {
+    "firstName": "Ahmed",
+    "lastName": "Khan",
+    "street": "123 Dhaka Street",
+    "city": "Dhaka",
+    "state": "Dhaka",
+    "zipCode": "1200",
+    "country": "BD"
+  },
+  "paymentMethod": "bkash",
+  "mobileNumber": "01712345678",
+  "transactionNumber": "BK123456789",
+  "notes": "Please deliver after 6 PM"
+}
+```
+```
+
+POWERSHELL EXAMPLE:
+==================
+
+```powershell
+$headers = @{
+    "Authorization" = "Bearer YOUR_JWT_TOKEN"
+    "Content-Type" = "application/json"
+}
+
+$body = @{
+    shippingAddress = @{
+        firstName = "John"
+        lastName = "Doe"
+        street = "123 Main Street"
+        city = "New York"
+        state = "NY"
+        zipCode = "10001"
+        country = "US"
+        phone = "+1234567890"
+    }
+    billingAddress = @{
+        firstName = "John"
+        lastName = "Doe"
+        street = "123 Main Street"
+        city = "New York"
+        state = "NY"
+        zipCode = "10001"
+        country = "US"
+    }
+    paymentMethod = "credit_card"
+    notes = "Please deliver after 6 PM"
+} | ConvertTo-Json -Depth 10
+
+$response = Invoke-RestMethod -Uri "http://localhost:5000/api/orders" -Method POST -Headers $headers -Body $body
+```
+
+CURL EXAMPLE:
+============
+
+```bash
+curl -X POST "http://localhost:5000/api/orders" \
+  -H "Authorization: Bearer YOUR_JWT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "shippingAddress": {
+      "firstName": "John",
+      "lastName": "Doe",
+      "street": "123 Main Street",
+      "city": "New York",
+      "state": "NY",
+      "zipCode": "10001",
+      "country": "US",
+      "phone": "+1234567890"
+    },
+    "billingAddress": {
+      "firstName": "John",
+      "lastName": "Doe",
+      "street": "123 Main Street",
+      "city": "New York",
+      "state": "NY",
+      "zipCode": "10001",
+      "country": "US"
+    },
+    "paymentMethod": "credit_card",
+    "notes": "Please deliver after 6 PM"
+  }'
+```
+
+EXAMPLE SUCCESS RESPONSE:
+========================
+
+```json
+{
+  "success": true,
+  "message": "Order created successfully",
+  "data": {
+    "_id": "6890cbadfd0efb1ef55aa184",
+    "orderNumber": "ORD2508041234",
+    "user": {
+      "_id": "6890cbadfd0efb1ef55aa185",
+      "firstName": "John",
+      "lastName": "Doe",
+      "email": "john.doe@example.com"
+    },
+    "items": [
+      {
+        "_id": "6890cbadfd0efb1ef55aa186",
+        "product": {
+          "_id": "6890cbadfd0efb1ef55aa187",
+          "name": "Elegant Summer Dress",
+          "brand": "LuxuryFashion",
+          "price": 89.99,
+          "originalPrice": 119.99,
+          "discount": 25,
+          "images": [
+            {
+              "url": "https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=500",
+              "alt": "Summer dress front view",
+              "isPrimary": true
+            }
+          ]
+        },
+        "quantity": 1,
+        "size": "M",
+        "color": "Blue",
+        "price": 89.99,
+        "originalPrice": 119.99,
+        "discount": 25
+      }
+    ],
+    "subtotal": 89.99,
+    "tax": 7.20,
+    "shipping": 0,
+    "discount": 0,
+    "total": 97.19,
+    "status": "pending",
+    "paymentStatus": "pending",
+    "paymentMethod": "credit_card",
+    "paymentDetails": {},
+    "shippingAddress": {
+      "firstName": "John",
+      "lastName": "Doe",
+      "street": "123 Main Street",
+      "city": "New York",
+      "state": "NY",
+      "zipCode": "10001",
+      "country": "US",
+      "phone": "+1234567890"
+    },
+    "billingAddress": {
+      "firstName": "John",
+      "lastName": "Doe",
+      "street": "123 Main Street",
+      "city": "New York",
+      "state": "NY",
+      "zipCode": "10001",
+      "country": "US"
+    },
+    "shipping": {
+      "method": "standard",
+      "carrier": null,
+      "trackingNumber": null,
+      "estimatedDelivery": null,
+      "actualDelivery": null
+    },
+    "notes": {
+      "customer": "Please deliver after 6 PM",
+      "internal": null
+    },
+    "timeline": [
+      {
+        "status": "pending",
+        "timestamp": "2025-08-04T15:30:00.000Z",
+        "note": "Order created"
+      }
+    ],
+    "refund": null,
+    "emailSent": {
+      "confirmation": false,
+      "shipping": false,
+      "delivery": false
+    },
+    "createdAt": "2025-08-04T15:30:00.000Z",
+    "updatedAt": "2025-08-04T15:30:00.000Z"
+  }
+}
+```
+
+ERROR RESPONSES:
+===============
+
+1. VALIDATION ERROR (400):
+```json
+{
+  "error": "Validation failed",
+  "details": [
+    {
+      "type": "field",
+      "value": "",
+      "msg": "First name is required",
+      "path": "shippingAddress.firstName",
+      "location": "body"
+    }
+  ]
+}
+```
+
+2. EMPTY CART ERROR (400):
+```json
+{
+  "error": "Cart is empty"
+}
+```
+
+3. PRODUCT UNAVAILABLE ERROR (400):
+```json
+{
+  "error": "Product Elegant Summer Dress is no longer available"
+}
+```
+
+4. INSUFFICIENT STOCK ERROR (400):
+```json
+{
+  "error": "Insufficient stock for Elegant Summer Dress in size M"
+}
+```
+
+5. UNAUTHORIZED ERROR (401):
+```json
+{
+  "error": "Not authorized"
+}
+```
+
+CHECKOUT PROCESS FLOW:
+=====================
+
+1. **Validation**: Validates request body and user authentication
+2. **Cart Retrieval**: Gets user's cart with populated product details
+3. **Stock Validation**: Checks if all products are available and in stock
+4. **Order Creation**: Creates order with items from cart
+5. **Stock Update**: Reduces product stock quantities
+6. **Cart Clear**: Clears user's cart after successful order
+7. **Response**: Returns populated order details
+
+ORDER MANAGEMENT ENDPOINTS
+=========================
+
+1. GET USER'S ORDERS:
+=====================
+
+ENDPOINT: GET /api/orders
+FULL URL: http://localhost:5000/api/orders
+ACCESS: Private
+
+QUERY PARAMETERS:
+- page (optional, default: 1)
+- limit (optional, default: 10)
+- status (optional) - Filter by order status
+
+EXAMPLE REQUEST:
+```bash
+GET http://localhost:5000/api/orders?page=1&limit=5&status=pending
+Authorization: Bearer <JWT_TOKEN>
+```
+
+EXAMPLE RESPONSE:
+```json
+{
+  "success": true,
+  "data": {
+    "orders": [
+      {
+        "_id": "6890cbadfd0efb1ef55aa184",
+        "orderNumber": "ORD2508041234",
+        "items": [...],
+        "subtotal": 89.99,
+        "total": 97.19,
+        "status": "pending",
+        "paymentStatus": "pending",
+        "createdAt": "2025-08-04T15:30:00.000Z"
+      }
+    ],
+    "pagination": {
+      "currentPage": 1,
+      "totalPages": 1,
+      "totalItems": 1,
+      "itemsPerPage": 5
+    }
+  }
+}
+```
+
+2. GET SINGLE ORDER:
+====================
+
+ENDPOINT: GET /api/orders/:id
+FULL URL: http://localhost:5000/api/orders/6890cbadfd0efb1ef55aa184
+ACCESS: Private
+
+EXAMPLE REQUEST:
+```bash
+GET http://localhost:5000/api/orders/6890cbadfd0efb1ef55aa184
+Authorization: Bearer <JWT_TOKEN>
+```
+
+EXAMPLE RESPONSE:
+```json
+{
+  "success": true,
+  "data": {
+    "_id": "6890cbadfd0efb1ef55aa184",
+    "orderNumber": "ORD2508041234",
+    "user": {
+      "_id": "6890cbadfd0efb1ef55aa185",
+      "firstName": "John",
+      "lastName": "Doe",
+      "email": "john.doe@example.com"
+    },
+    "items": [...],
+    "subtotal": 89.99,
+    "tax": 7.20,
+    "shipping": 0,
+    "discount": 0,
+    "total": 97.19,
+    "status": "pending",
+    "paymentStatus": "pending",
+    "paymentMethod": "credit_card",
+    "shippingAddress": {...},
+    "billingAddress": {...},
+    "timeline": [...],
+    "createdAt": "2025-08-04T15:30:00.000Z"
+  }
+}
+```
+
+3. CANCEL ORDER:
+================
+
+ENDPOINT: PUT /api/orders/:id/cancel
+FULL URL: http://localhost:5000/api/orders/6890cbadfd0efb1ef55aa184/cancel
+ACCESS: Private
+
+EXAMPLE REQUEST:
+```bash
+PUT http://localhost:5000/api/orders/6890cbadfd0efb1ef55aa184/cancel
+Authorization: Bearer <JWT_TOKEN>
+```
+
+EXAMPLE RESPONSE:
+```json
+{
+  "success": true,
+  "message": "Order cancelled successfully",
+  "data": {
+    "_id": "6890cbadfd0efb1ef55aa184",
+    "orderNumber": "ORD2508041234",
+    "status": "cancelled",
+    "timeline": [
+      {
+        "status": "pending",
+        "timestamp": "2025-08-04T15:30:00.000Z",
+        "note": "Order created"
+      },
+      {
+        "status": "cancelled",
+        "timestamp": "2025-08-04T16:00:00.000Z",
+        "note": "Cancelled by customer"
+      }
+    ]
+  }
+}
+```
+
+4. GET ORDER TRACKING:
+======================
+
+ENDPOINT: GET /api/orders/:id/tracking
+FULL URL: http://localhost:5000/api/orders/6890cbadfd0efb1ef55aa184/tracking
+ACCESS: Private
+
+EXAMPLE REQUEST:
+```bash
+GET http://localhost:5000/api/orders/6890cbadfd0efb1ef55aa184/tracking
+Authorization: Bearer <JWT_TOKEN>
+```
+
+EXAMPLE RESPONSE:
+```json
+{
+  "success": true,
+  "data": {
+    "orderNumber": "ORD2508041234",
+    "status": "shipped",
+    "timeline": [
+      {
+        "status": "pending",
+        "timestamp": "2025-08-04T15:30:00.000Z",
+        "note": "Order created"
+      },
+      {
+        "status": "confirmed",
+        "timestamp": "2025-08-04T16:00:00.000Z",
+        "note": "Payment confirmed"
+      },
+      {
+        "status": "shipped",
+        "timestamp": "2025-08-04T17:00:00.000Z",
+        "note": "Order shipped via FedEx"
+      }
+    ],
+    "shipping": {
+      "method": "standard",
+      "carrier": "FedEx",
+      "trackingNumber": "123456789012",
+      "estimatedDelivery": "2025-08-07T00:00:00.000Z"
+    }
+  }
+}
+```
+
+5. UPDATE ORDER STATUS (ADMIN ONLY):
+====================================
+
+ENDPOINT: PUT /api/orders/:id/status
+FULL URL: http://localhost:5000/api/orders/6890cbadfd0efb1ef55aa184/status
+ACCESS: Private/Admin
+
+REQUEST BODY:
+```json
+{
+  "status": "shipped",
+  "note": "Order shipped via FedEx Express"
+}
+```
+
+VALID STATUSES:
+- pending
+- confirmed
+- processing
+- shipped
+- delivered
+- cancelled
+- refunded
+
+EXAMPLE REQUEST:
+```bash
+curl -X PUT "http://localhost:5000/api/orders/6890cbadfd0efb1ef55aa184/status" \
+  -H "Authorization: Bearer <ADMIN_JWT_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "status": "shipped",
+    "note": "Order shipped via FedEx Express"
+  }'
+```
+
+ORDER STATUS FLOW:
+=================
+
+1. **pending** - Order created, waiting for payment confirmation
+2. **confirmed** - Payment confirmed, order being processed
+3. **processing** - Order is being prepared for shipping
+4. **shipped** - Order has been shipped with tracking
+5. **delivered** - Order has been delivered
+6. **cancelled** - Order has been cancelled
+7. **refunded** - Order has been refunded
+
+PAYMENT METHODS:
+===============
+
+- credit_card
+- debit_card
+- paypal
+- stripe
+- apple_pay
+- google_pay
+- **bkash** (Bangladeshi mobile banking)
+- **nagad** (Bangladeshi mobile banking)
+- **rocket** (Bangladeshi mobile banking)
+
+BANGLADESHI PAYMENT METHODS:
+===========================
+
+For bKash, Nagad, and Rocket payments, users must provide:
+- **mobileNumber**: The mobile number used for payment
+- **transactionNumber**: The transaction ID from the payment service
+
+Examples:
+- bKash: mobileNumber="01712345678", transactionNumber="BK123456789"
+- Nagad: mobileNumber="01812345678", transactionNumber="NG987654321"
+- Rocket: mobileNumber="01912345678", transactionNumber="RK456789123"
+
+FEATURES:
+=========
+
+✅ **Complete Checkout Process**
+- Cart validation
+- Stock checking
+- Order creation
+- Stock updates
+- Cart clearing
+
+✅ **Order Management**
+- View all orders
+- View single order
+- Cancel orders
+- Track orders
+
+✅ **Admin Features**
+- Update order status
+- Add status notes
+- View all orders
+
+✅ **Security**
+- User authentication required
+- Order ownership validation
+- Admin authorization for status updates
+
+✅ **Validation**
+- Address validation
+- Payment method validation
+- Stock availability checking
+- Product availability checking
+
+✅ **Order Tracking**
+- Timeline of status changes
+- Shipping information
+- Estimated delivery dates
+
+The checkout and order system is fully functional and ready for production use! 

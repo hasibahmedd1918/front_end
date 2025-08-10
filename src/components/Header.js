@@ -1,287 +1,350 @@
-import React, { useState, useEffect } from 'react';
-import { useCart } from '../context/CartContext';
+import React, { useState, useContext, useEffect } from 'react';
+import {
+  FaSearch,
+  FaShoppingCart,
+  FaUser,
+  FaUserCircle,
+  FaComments,
+  FaBars,
+  FaTimes,
+  FaTruck,
+  FaHeart,
+  FaSignInAlt,
+  FaSignOutAlt,
+  FaCog
+} from 'react-icons/fa';
+import { CartContext } from '../context/CartContext';
 import { useUser } from '../context/UserContext';
 import Login from './Login';
-import Profile from './Profile';
-import Orders from './Orders';
-import Wishlist from './Wishlist';
+import Cart from './Cart';
 import AIChatbot from './AIChatbot';
+import OrderTracking from './OrderTracking';
+import Profile from './Profile';
+import AdminPanel from './AdminPanel';
 import './Header.css';
 
-const Header = ({ onCartClick }) => {
-  const { getTotalItems } = useCart();
-  const { user, isAuthenticated, logout, checkAuthStatus } = useUser();
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [isLoginOpen, setIsLoginOpen] = useState(false);
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const [isOrdersOpen, setIsOrdersOpen] = useState(false);
-  const [isWishlistOpen, setIsWishlistOpen] = useState(false);
-  const [isChatbotOpen, setIsChatbotOpen] = useState(false);
-  const [showUserMenu, setShowUserMenu] = useState(false);
+const Header = ({ onSearch }) => {
+  const { cartItems } = useContext(CartContext);
+  const { user, logout, isAuthenticated } = useUser();
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [showLogin, setShowLogin] = useState(false);
+  const [showCart, setShowCart] = useState(false);
+  const [showChatbot, setShowChatbot] = useState(false);
+  const [showOrderTracking, setShowOrderTracking] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+  const [showAdminPanel, setShowAdminPanel] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showSearchResults, setShowSearchResults] = useState(false);
+  const [searchResults, setSearchResults] = useState([]);
+  const [activeCategory, setActiveCategory] = useState('all');
 
-  useEffect(() => {
-    checkAuthStatus();
-  }, [checkAuthStatus]);
+  const cartItemCount = cartItems.length;
 
-  const handleChatClick = () => {
-    setIsChatbotOpen(true);
+  const handleSearch = (query) => {
+    setSearchQuery(query);
+    if (onSearch) {
+      onSearch(query);
+    }
+    setShowSearchResults(false);
   };
 
-  const closeChatbot = () => {
-    setIsChatbotOpen(false);
+  const handleSearchInputChange = (e) => {
+    const query = e.target.value;
+    setSearchQuery(query);
+    
+    if (query.trim()) {
+      // Mock search results - in real app, this would be an API call
+      const mockResults = [
+        { id: 1, name: 'Red Saree', category: 'Traditional' },
+        { id: 2, name: 'Blue Jeans', category: 'Casual' },
+        { id: 3, name: 'White Shirt', category: 'Formal' },
+        { id: 4, name: 'Black Dress', category: 'Party' },
+        { id: 5, name: 'Green Kurta', category: 'Ethnic' }
+      ].filter(item => 
+        item.name.toLowerCase().includes(query.toLowerCase()) ||
+        item.category.toLowerCase().includes(query.toLowerCase())
+      );
+      setSearchResults(mockResults);
+      setShowSearchResults(true);
+    } else {
+      setShowSearchResults(false);
+    }
   };
 
-  const handleLoginClick = () => {
-    setIsLoginOpen(true);
-  };
-
-  const closeLogin = () => {
-    setIsLoginOpen(false);
-  };
-
-  const handleProfileClick = () => {
-    setIsProfileOpen(true);
-    setShowUserMenu(false);
-  };
-
-  const closeProfile = () => {
-    setIsProfileOpen(false);
-  };
-
-  const handleOrdersClick = () => {
-    setIsOrdersOpen(true);
-    setShowUserMenu(false);
-  };
-
-  const closeOrders = () => {
-    setIsOrdersOpen(false);
-  };
-
-  const handleWishlistClick = () => {
-    setIsWishlistOpen(true);
-    setShowUserMenu(false);
-  };
-
-  const closeWishlist = () => {
-    setIsWishlistOpen(false);
+  const handleSearchResultClick = (result) => {
+    handleSearch(result.name);
+    setShowSearchResults(false);
   };
 
   const handleLogout = () => {
     logout();
-    setShowUserMenu(false);
+    setShowLogin(false);
   };
 
-  const toggleUserMenu = () => {
-    setShowUserMenu(!showUserMenu);
+  const handleCategoryClick = (category) => {
+    setActiveCategory(category);
+    // You can add API call here to filter products by category
+    if (onSearch) {
+      onSearch(''); // Clear search when changing category
+    }
   };
+
+  // Listen for admin panel open event
+  useEffect(() => {
+    const handleOpenAdminPanel = () => {
+      setShowAdminPanel(true);
+    };
+
+    window.addEventListener('openAdminPanel', handleOpenAdminPanel);
+    
+    return () => {
+      window.removeEventListener('openAdminPanel', handleOpenAdminPanel);
+    };
+  }, []);
 
   return (
-    <>
-      <header className="header">
-        <div className="container">
-          <div className="header-content">
-            {/* Logo */}
-            <div className="logo">
-              <h1>AI Fashion</h1>
-            </div>
-            
-            {/* Main Navigation */}
-            <nav className="nav">
-              <ul className="nav-list">
-                <li><a href="#home">Home</a></li>
-                <li className="dropdown">
-                  <a href="#women">Women</a>
-                  <div className="dropdown-menu">
-                    <a href="#dresses">Dresses</a>
-                    <a href="#tops">Tops</a>
-                    <a href="#bottoms">Bottoms</a>
-                    <a href="#outerwear">Outerwear</a>
-                  </div>
-                </li>
-                <li className="dropdown">
-                  <a href="#men">Men</a>
-                  <div className="dropdown-menu">
-                    <a href="#shirts">Shirts</a>
-                    <a href="#pants">Pants</a>
-                    <a href="#jackets">Jackets</a>
-                    <a href="#accessories">Accessories</a>
-                  </div>
-                </li>
-                <li><a href="#sale">Sale</a></li>
-                <li><a href="#new">New Arrivals</a></li>
-              </ul>
-            </nav>
-            
-            {/* Header Actions */}
-            <div className="header-actions">
-              {/* Search */}
-              <button 
-                className="icon-btn" 
-                onClick={() => setIsSearchOpen(!isSearchOpen)}
-                title="Search"
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                </svg>
-              </button>
-
-              {/* Chat with AI */}
-              <button 
-                className="icon-btn" 
-                onClick={handleChatClick}
-                title="Chat with AI"
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                </svg>
-              </button>
-
-              {/* User Account */}
-              {isAuthenticated ? (
-                <div className="user-menu-container">
-                  <button 
-                    className="icon-btn user-btn" 
-                    title="Account"
-                    onClick={toggleUserMenu}
-                  >
-                    <div className="user-avatar">
-                      {user?.avatar ? (
-                        <img src={user.avatar} alt="User" />
-                      ) : (
-                        <span>{user?.firstName?.charAt(0) || user?.email?.charAt(0)}</span>
-                      )}
-                    </div>
-                  </button>
-                  
-                  {showUserMenu && (
-                    <div className="user-menu">
-                      <div className="user-info">
-                        <div className="user-name">
-                          {user?.firstName} {user?.lastName}
-                        </div>
-                        <div className="user-email">{user?.email}</div>
-                      </div>
-                      <div className="user-menu-items">
-                        <button onClick={handleProfileClick} className="menu-item">
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                            <circle cx="12" cy="7" r="4"/>
-                          </svg>
-                          Profile
-                        </button>
-                        <button onClick={handleOrdersClick} className="menu-item">
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M9 12l2 2 4-4"/>
-                            <path d="M21 12c-1 0-2.4-.4-3.5-1.5S16 8 16 7s.4-2.4 1.5-3.5S20 2 21 2s2.4.4 3.5 1.5S26 6 26 7s-.4 2.4-1.5 3.5S22 12 21 12z"/>
-                          </svg>
-                          Orders
-                        </button>
-                        <button onClick={handleWishlistClick} className="menu-item">
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-                          </svg>
-                          Wishlist
-                        </button>
-                        <button onClick={handleLogout} className="menu-item logout-btn">
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
-                            <polyline points="16,17 21,12 16,7"/>
-                            <line x1="21" y1="12" x2="9" y2="12"/>
-                          </svg>
-                          Logout
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <button 
-                  className="icon-btn" 
-                  title="Account"
-                  onClick={handleLoginClick}
-                >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                    <circle cx="12" cy="7" r="4"/>
-                  </svg>
-                </button>
-              )}
-
-              {/* Wishlist */}
-              <button className="icon-btn" title="Wishlist">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-                </svg>
-              </button>
-              
-              {/* Cart */}
-              <button 
-                className="icon-btn cart-btn" 
-                onClick={onCartClick}
-                title="Shopping Cart"
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M3 3h2l.4 2M7 13h10l4-8H5.4m0 0L7 13m0 0l-2.5 5M7 13l2.5 5m6-5v6a2 2 0 01-2 2H9a2 2 0 01-2-2v-6m8 0V9a2 2 0 00-2-2H9a2 2 0 00-2 2v4.01"/>
-                </svg>
-                {getTotalItems() > 0 && (
-                  <span className="cart-badge">{getTotalItems()}</span>
-                )}
-              </button>
-            </div>
+    <header className="header">
+      <div className="header-content">
+        {/* Logo Section */}
+        <div className="logo">
+          <div className="logo-icon">
+            <span className="logo-letter">G</span>
           </div>
+          <div className="logo-text">
+            <h1>GenAI Fashion</h1>
+            <span>Bangladesh's Smart Fashion</span>
+          </div>
+        </div>
 
-          {/* Search Bar */}
-          {isSearchOpen && (
-            <div className="search-bar">
-              <div className="search-input-wrapper">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-                </svg>
-                <input 
-                  type="text" 
-                  placeholder="Search for products..." 
-                  className="search-input"
-                  autoFocus
-                />
-                <button 
-                  className="close-search"
-                  onClick={() => setIsSearchOpen(false)}
+        {/* Search Bar */}
+        <div className="header-search">
+          <div className="search-container">
+            <div className="search-icon">
+              <FaSearch />
+            </div>
+            <input
+              type="text"
+              placeholder="Search for sarees, panjabis, dresses..."
+              value={searchQuery}
+              onChange={handleSearchInputChange}
+              onFocus={() => searchQuery.trim() && setShowSearchResults(true)}
+            />
+            {searchQuery && (
+              <button 
+                className="clear-search"
+                onClick={() => {
+                  setSearchQuery('');
+                  setShowSearchResults(false);
+                }}
+              >
+                <FaTimes />
+              </button>
+            )}
+          </div>
+          
+          {/* Search Results Dropdown */}
+          {showSearchResults && searchResults.length > 0 && (
+            <div className="search-results-dropdown">
+              {searchResults.map((result) => (
+                <div
+                  key={result.id}
+                  className="search-result-item"
+                  onClick={() => handleSearchResultClick(result)}
                 >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M18 6L6 18M6 6l12 12"/>
-                  </svg>
-                </button>
-              </div>
+                  <div className="result-icon">
+                    <FaSearch />
+                  </div>
+                  <div className="result-content">
+                    <div className="result-name">{result.name}</div>
+                    <div className="result-category">{result.category}</div>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
-      </header>
 
-      {/* Login Modal */}
-      {isLoginOpen && (
-        <Login onClose={closeLogin} />
+        {/* Navigation Links */}
+        <div className="header-navigation">
+          <button 
+            className={`nav-link ${activeCategory === 'all' ? 'active' : ''}`}
+            onClick={() => handleCategoryClick('all')}
+          >
+            All Products
+          </button>
+          <button 
+            className={`nav-link ${activeCategory === 'mens' ? 'active' : ''}`}
+            onClick={() => handleCategoryClick('mens')}
+          >
+            Men's
+          </button>
+          <button 
+            className={`nav-link ${activeCategory === 'womens' ? 'active' : ''}`}
+            onClick={() => handleCategoryClick('womens')}
+          >
+            Women's
+          </button>
+          <button 
+            className={`nav-link ${activeCategory === 'kids' ? 'active' : ''}`}
+            onClick={() => handleCategoryClick('kids')}
+          >
+            Kids
+          </button>
+        </div>
+
+        {/* Header Actions */}
+        <div className="header-right">
+          <div className="header-actions">
+            {/* AI Chat Button */}
+            <button 
+              className="icon-btn ai-btn"
+              onClick={() => setShowChatbot(true)}
+              title="AI Assistant"
+            >
+              <span>AI</span>
+            </button>
+
+            {/* Cart */}
+            <button 
+              className="icon-btn cart-btn"
+              onClick={() => setShowCart(true)}
+              title="Shopping Cart"
+            >
+              <FaShoppingCart />
+              {cartItemCount > 0 && (
+                <span className="cart-badge">{cartItemCount}</span>
+              )}
+            </button>
+
+            {/* User Menu */}
+            <div className="user-menu">
+              {isAuthenticated() ? (
+                <div className="user-dropdown">
+                  <button className="icon-btn user-btn" title="Profile">
+                    {user.avatar ? (
+                      <img src={user.avatar} alt="Profile" className="user-avatar" />
+                    ) : (
+                      <FaUserCircle />
+                    )}
+                  </button>
+                  <div className="user-dropdown-menu">
+                    <div className="user-info">
+                      <span className="user-name">{user.firstName} {user.lastName}</span>
+                      <span className="user-email">{user.email}</span>
+                    </div>
+                    <div className="dropdown-divider"></div>
+                                               <button className="dropdown-item" onClick={() => setShowProfile(true)}>
+                             <FaUser />
+                             <span>My Profile</span>
+                           </button>
+                           {user.role === 'admin' && (
+                             <button className="dropdown-item" onClick={() => setShowAdminPanel(true)}>
+                               <FaCog />
+                               <span>Admin Panel</span>
+                             </button>
+                           )}
+                    <button className="dropdown-item">
+                      <FaHeart />
+                      <span>My Wishlist</span>
+                    </button>
+                    <button className="dropdown-item">
+                      <FaTruck />
+                      <span>My Orders</span>
+                    </button>
+                    <div className="dropdown-divider"></div>
+                    <button className="dropdown-item logout-btn" onClick={handleLogout}>
+                      <FaSignOutAlt />
+                      <span>Logout</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button 
+                  className="icon-btn login-btn"
+                  onClick={() => setShowLogin(true)}
+                  title="Login"
+                >
+                  <FaUser />
+                </button>
+              )}
+            </div>
+
+            {/* Mobile Menu Button */}
+            <button 
+              className="mobile-menu-btn"
+              onClick={() => setIsMenuOpen(!isMenuOpen)}
+            >
+              {isMenuOpen ? <FaTimes /> : <FaBars />}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Menu */}
+      {isMenuOpen && (
+        <div className="mobile-menu">
+          <div className="mobile-menu-item">
+            <FaComments />
+            <span>AI Chat</span>
+          </div>
+          <div className="mobile-menu-item">
+            <FaTruck />
+            <span>Track Order</span>
+          </div>
+          <div className="mobile-menu-item">
+            <FaHeart />
+            <span>Wishlist</span>
+          </div>
+          {user ? (
+            <div className="mobile-menu-item">
+              <FaUserCircle />
+              <span>Profile</span>
+            </div>
+          ) : (
+            <div className="mobile-menu-item" onClick={() => setShowLogin(true)}>
+              <FaSignInAlt />
+              <span>Login</span>
+            </div>
+          )}
+        </div>
       )}
 
-      {/* Profile Modal */}
-      {isProfileOpen && (
-        <Profile isOpen={isProfileOpen} onClose={closeProfile} />
+      {/* Modals */}
+      {showLogin && (
+        <Login onClose={() => setShowLogin(false)} />
       )}
 
-      {/* Orders Modal */}
-      {isOrdersOpen && (
-        <Orders isOpen={isOrdersOpen} onClose={closeOrders} />
+      {showCart && (
+        <Cart onClose={() => setShowCart(false)} />
       )}
 
-      {/* Wishlist Modal */}
-      {isWishlistOpen && (
-        <Wishlist isOpen={isWishlistOpen} onClose={closeWishlist} />
+      {showChatbot && (
+        <AIChatbot onClose={() => setShowChatbot(false)} />
       )}
 
-      {/* AI Chatbot Modal */}
-      {isChatbotOpen && (
-        <AIChatbot isOpen={isChatbotOpen} onClose={closeChatbot} />
-      )}
-    </>
+                   {showOrderTracking && (
+               <OrderTracking
+                 onClose={() => setShowOrderTracking(false)}
+                 orderNumber="ORD-2024-001"
+                 orderDetails={{
+                   id: "ORD-2024-001",
+                   status: "In Transit",
+                   estimatedDelivery: "2024-01-20",
+                   items: [
+                     { name: "Traditional Red Saree", quantity: 1, price: 2500 }
+                   ]
+                 }}
+               />
+             )}
+
+             {showProfile && (
+               <Profile onClose={() => setShowProfile(false)} />
+             )}
+
+             {showAdminPanel && (
+               <AdminPanel onClose={() => setShowAdminPanel(false)} />
+             )}
+    </header>
   );
 };
 

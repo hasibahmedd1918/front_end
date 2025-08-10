@@ -1,0 +1,161 @@
+USER REGISTRATION ENDPOINT
+==========================
+
+ENDPOINT: POST /api/auth/register
+
+FULL URL: http://localhost:5000/api/auth/register
+
+DESCRIPTION: Register a new user account with validation and automatic JWT token generation.
+
+AUTHENTICATION: Public (no authentication required)
+
+RATE LIMITING: 5 requests per 15 minutes per IP
+
+REQUEST HEADERS:
+Content-Type: application/json
+
+VALIDATION RULES:
+- firstName: 2-50 characters (required)
+- lastName: 2-50 characters (required)
+- email: Valid email format (required)
+- password: Minimum 6 characters, must contain at least one number (required)
+- phone: Valid phone number format (optional)
+
+EXAMPLE REQUEST:
+{
+  "firstName": "John",
+  "lastName": "Doe",
+  "email": "john.doe@example.com",
+  "password": "password123",
+  "phone": "+8801712345678"
+}
+
+EXAMPLE RESPONSE (SUCCESS - 201):
+{
+  "success": true,
+  "message": "User registered successfully",
+  "data": {
+    "id": "64f8a1b2c3d4e5f6a7b8c9d0",
+    "firstName": "John",
+    "lastName": "Doe",
+    "email": "john.doe@example.com",
+    "role": "user",
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY0ZjhhMWIyYzNkNGU1ZjZhN2I4YzlkMCIsImlhdCI6MTczNDU2Nzg5MCwiZXhwIjoxNzM1MTczODkwfQ.example_token_here"
+  }
+}
+
+EXAMPLE RESPONSE (VALIDATION ERROR - 400):
+{
+  "error": "Validation failed",
+  "details": [
+    {
+      "type": "field",
+      "value": "J",
+      "msg": "First name must be between 2 and 50 characters",
+      "path": "firstName",
+      "location": "body"
+    },
+    {
+      "type": "field",
+      "value": "password",
+      "msg": "Password must contain at least one number",
+      "path": "password",
+      "location": "body"
+    }
+  ]
+}
+
+EXAMPLE RESPONSE (USER ALREADY EXISTS - 400):
+{
+  "error": "User already exists with this email"
+}
+
+EXAMPLE RESPONSE (RATE LIMIT EXCEEDED - 429):
+{
+  "success": false,
+  "error": "Too many authentication attempts, please try again later."
+}
+
+EXAMPLE RESPONSE (SERVER ERROR - 500):
+{
+  "error": "Server error during registration"
+}
+
+VALIDATION EXAMPLES:
+
+VALID REQUEST:
+{
+  "firstName": "Sarah",
+  "lastName": "Johnson",
+  "email": "sarah.johnson@example.com",
+  "password": "secure123",
+  "phone": "8801812345678"
+}
+
+INVALID REQUESTS:
+
+1. Missing required fields:
+{
+  "firstName": "John",
+  "email": "john@example.com"
+  // Missing lastName and password
+}
+
+2. Invalid email format:
+{
+  "firstName": "John",
+  "lastName": "Doe",
+  "email": "invalid-email",
+  "password": "password123"
+}
+
+3. Password too short:
+{
+  "firstName": "John",
+  "lastName": "Doe",
+  "email": "john@example.com",
+  "password": "123"
+}
+
+4. Password without numbers:
+{
+  "firstName": "John",
+  "lastName": "Doe",
+  "email": "john@example.com",
+  "password": "password"
+}
+
+5. Invalid phone format:
+{
+  "firstName": "John",
+  "lastName": "Doe",
+  "email": "john@example.com",
+  "password": "password123",
+  "phone": "invalid-phone"
+}
+
+FEATURES:
+- Automatic password hashing (handled by User model)
+- Email uniqueness validation
+- JWT token generation upon successful registration
+- Input sanitization and validation
+- Rate limiting for security
+- Comprehensive error handling
+
+USER MODEL FIELDS CREATED:
+- firstName (String, required)
+- lastName (String, required)
+- email (String, required, unique)
+- password (String, required, hashed)
+- phone (String, optional)
+- role (String, default: "user")
+- isActive (Boolean, default: true)
+- createdAt (Date, auto-generated)
+- updatedAt (Date, auto-generated)
+
+SECURITY FEATURES:
+- Password hashing using bcrypt
+- Email normalization
+- Input validation and sanitization
+- Rate limiting to prevent abuse
+- JWT token generation for immediate authentication 
